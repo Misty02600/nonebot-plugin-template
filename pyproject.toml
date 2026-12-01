@@ -1,6 +1,6 @@
 [project]
 name = "nonebot-plugin-template"
-version = "0.3.0"
+version = "0.3.1"
 description = "Copier template controller for NoneBot plugins"
 license = "MIT"
 license-files = ["LICENSE"]
