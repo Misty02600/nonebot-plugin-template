@@ -41,8 +41,8 @@
 
 1. 模板变更通过根控制项目的 Ruff、BasedPyright、pytest 契约测试，以及生成插件的 Ruff、BasedPyright 和 Python 版本矩阵验证后合并到 `main`。
 2. 维护者运行 `just bump`；该入口不显示额外确认提示，并且只允许在 `main` 执行。
-3. Commitizen 更新根 `.cz.toml` 中的版本，创建版本提交和 `vX.Y.Z` annotated tag。
-4. `git push --atomic --follow-tags origin HEAD` 同时推送当前 `HEAD` 与可达的 annotated tags；远端版本 tag 随即成为 Copier 可选择的模板版本。
+3. Commitizen 同步更新根 `pyproject.toml` 与 `uv.lock` 中的版本，创建版本提交和 `vX.Y.Z` annotated tag。
+4. `git push --atomic --follow-tags origin HEAD` 同时推送当前 `HEAD` 与可达的 annotated tags；远端版本 tag 随即成为 Copier 可选择的模板版本，并触发根 `release.yml` 自动创建 GitHub Release。
 
 ### 发布插件
 
@@ -70,7 +70,7 @@
 ## 数据或状态变化
 
 - 新建时产生 `.copier-answers.yml`、本地 Git 历史和 GitHub 仓库。
-- 发布模板时根 `.cz.toml`、版本提交和本地 tag 一起推进；atomic push 成功后远端分支与 tag 同时可见。
+- 发布模板时根 `pyproject.toml`、`uv.lock`、版本提交和本地 tag 一起推进；atomic push 成功后远端分支与 tag 同时可见。
 - 升级时 `.copier-answers.yml` 的 `_commit` 更新为新 tag。
 - 最终插件不保存第二个模板的 answers；其他模板的版本不会直接进入插件更新链。
 - 所有模板差异先进入 PR，不由中央仓库直接写入插件默认分支；CI 结构也遵循这条路径，不再通过中央
