@@ -2,13 +2,11 @@
 
 | 状态 | 最后更新 |
 |---|---|
-| 讨论中 | 2026-08-12 |
+| 讨论中 | 2026-11-30 |
 
 ## 背景
 
-控制器、Copier 模板和本地契约已经集中到当前仓库，但仓库现在只有本地 `main` 分支，没有初始提交、
-`origin` 或公开 tag。`just new` 必须从可公开读取的 GitHub `origin` 获取已发布模板，Hosted Renovate 也
-必须在真实生成仓库中读取 `.copier-answers.yml`，所以本地渲染通过不等于升级链已经上线。
+本地已有模板提交历史、GitHub fetch `origin` 和 `v0.2.0` 标签。控制层覆盖真实 Copier 跨版本升级。Hosted Renovate 的版本发现、PR 权限与线上检查仍需在试点插件中验证。
 
 ## 当前设计与缺陷
 
@@ -16,21 +14,15 @@
 - `justfile::bump` 只允许从 `main` 创建版本提交和 annotated tag，并原子推送当前提交与可达 tags。
 - `template/.github/renovate.json` 为生成仓库提供 Renovate 配置，`.copier-answers.yml` 是 Copier manager 的
   版本入口。
-- 当前缺少真实 GitHub 仓库、模板 tag、试点插件和一次完整 Renovate 更新 PR，因此远端权限、版本发现、
-  三方合并和恢复路径都尚未经过端到端验证。
+- 试点验收需要保留真实 Renovate 更新 PR 及其 CI 记录。
 
 ## 技术路线
 
-1. 根仓库的 [MIT 许可证](../done/0002-establish-root-license-and-provenance.md) 已就绪；完成适合作为全新
-   历史根节点的初始提交。
-2. 创建新的 GitHub 仓库，配置为 `origin`，推送 `main`，确认根 CI 对控制项目和真实渲染插件全部通过。
-3. 运行 `just bump` 发布首个不可移动的模板 tag。根与生成插件的 Renovate 按
-   [ADR-0021](../../adr/0021-maintain-workflow-seeds-and-active-copies-separately.md) 分别维护 workflow seed 与
-   active 副本。
-4. 使用 `just new` 创建一个低风险插件，确认生成仓库只包含 `template/` 的渲染结果，并运行自己的 CI。
-5. 在试点仓库启用 Hosted Renovate；发布第二个只含可识别模板变化的 tag，验证 Renovate 能创建普通
+1. 核对远端模板 tag 与对应的 CI 结果。
+2. 使用 `just new` 创建一个低风险插件，确认生成仓库只包含 `template/` 的渲染结果，并运行自己的 CI。
+3. 在试点仓库启用 Hosted Renovate；发布第二个只含可识别模板变化的 tag，验证 Renovate 能创建普通
    Copier 更新 PR，插件 CI 能检查更新，冲突时可由 `just finish-template-update` 接管。
-6. 对既有插件逐个建立可信 Copier 基线；不手工伪造 `_commit`，也不引入自研同步器、GitHub App 或 PAT。
+4. 对既有插件逐个建立可信 Copier 基线；不手工伪造 `_commit`，也不引入自研同步器、GitHub App 或 PAT。
 
 ## 完成标准与验证
 

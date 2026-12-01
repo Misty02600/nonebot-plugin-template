@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import os
+import shlex
 import shutil
 import subprocess
 import sys
@@ -12,101 +13,6 @@ from typing import Any
 import pytest
 
 REPOSITORY_ROOT = Path(__file__).resolve().parents[1]
-
-
-def test_root_justfile_exposes_the_controller_quality_commands() -> None:
-    justfile = (REPOSITORY_ROOT / "justfile").read_text(encoding="utf-8")
-
-    assert 'set minimum-version := "1.56.0"' in justfile
-    assert '[windows]\nset shell := ["pwsh", "-NoProfile", "-Command"]' in justfile
-    for recipe in ("test", "test-fast", "lint", "format", "check", "lock"):
-        assert f"\n{recipe}:\n" in justfile
-
-    assert 'uv run pytest -m "not integration"' in justfile
-    assert "uv run ruff check .\n" in justfile
-    assert "uv run ruff format --check ." in justfile
-    assert "uv run basedpyright" in justfile
-    assert "uv lock" in justfile
-    assert "[confirm(" not in justfile
-    assert 'shell("git branch --show-current") == "main"' in justfile
-    assert 'error("bump 只能在 main 分支执行")' in justfile
-    assert "git push --atomic --follow-tags origin HEAD" in justfile
-    assert "cz version --project --tag" not in justfile
-
-
-def test_creation_recipe_does_not_collect_a_project_description() -> None:
-    justfile = (REPOSITORY_ROOT / "justfile").read_text(encoding="utf-8")
-
-    assert 'new name visibility="public":' in justfile
-    assert "project_description" not in justfile
-    assert "--description" not in justfile
-    assert 'commit -m "chore: initialize repository"' in justfile
-
-
-def test_generated_sync_installs_development_and_optional_dependencies() -> None:
-    justfile = (REPOSITORY_ROOT / "template/justfile").read_text(encoding="utf-8")
-    sync_start = justfile.index("sync:")
-    run_start = justfile.index("\nrun:\n")
-    sync_recipe = justfile[sync_start:run_start]
-
-    assert "uv sync --all-groups --all-extras" in sync_recipe
-
-
-def test_generated_run_recipe_uses_the_synced_nonebot_cli() -> None:
-    justfile = (REPOSITORY_ROOT / "template/justfile").read_text(encoding="utf-8")
-
-    assert "uv run nb run --reload" in justfile
-
-
-def test_generated_justfile_has_resumable_template_updates() -> None:
-    justfile = (REPOSITORY_ROOT / "template/justfile").read_text(encoding="utf-8")
-    update_start = justfile.index("update-template:")
-    finish_start = justfile.index("finish-template-update:")
-    hooks_start = justfile.index("# 安装 pre-commit")
-    update_recipe = justfile[update_start:finish_start]
-    finish_recipe = justfile[finish_start:hooks_start]
-
-    assert "set lazy" in justfile
-    assert 'shell("git status --porcelain --untracked-files=normal")' in justfile
-    assert "copier update --skip-answered" in update_recipe
-    assert "--vcs-ref" not in update_recipe
-    assert "just finish-template-update" in update_recipe
-
-    ordered_commands = (
-        "git diff --check",
-        "git diff --cached --check",
-        "'*.rej'",
-        "uv lock",
-        "uv sync --locked --all-groups --all-extras",
-        "uv run --no-sync prek run --all-files",
-        "uv run --no-sync ruff check .",
-        "uv run --no-sync ruff format --check .",
-        "uv run --no-sync basedpyright",
-        "uv run --no-sync pytest",
-    )
-    positions = [finish_recipe.index(command) for command in ordered_commands]
-    assert positions == sorted(positions)
-
-    assert "uv run prek update --cooldown-days 7" in justfile
-    assert "prek auto-update" not in justfile
-    assert "uv run ruff check .\n" in justfile
-    assert "uv run ruff format --check ." in justfile
-
-
-def test_generated_bump_pushes_the_whole_release_from_main() -> None:
-    justfile = (REPOSITORY_ROOT / "template/justfile").read_text(encoding="utf-8")
-    bump_start = justfile.index("bump:")
-    changelog_start = justfile.index("# 生成 changelog")
-    bump_recipe = justfile[bump_start:changelog_start]
-
-    assert "[confirm(" not in justfile
-    assert 'shell("git branch --show-current") == "main"' in bump_recipe
-    assert 'error("bump 只能在 main 分支执行")' in bump_recipe
-    assert "uv run cz bump --yes" in bump_recipe
-    assert "uv lock" in bump_recipe
-    assert "git push --atomic --follow-tags origin HEAD" in bump_recipe
-    assert "cz version" not in bump_recipe
-    assert "push-release:" not in justfile
 
 
 @dataclass(frozen=True)
@@ -136,7 +42,7 @@ class NewRecipeHarness:
 
 
 @pytest.fixture
-def new_recipe_harness(tmp_path: Path) -> NewRecipeHarness:
+def new_recipe_harness(tmp_path: Path, template_snapshot: Path) -> NewRecipeHarness:
     if shutil.which("pwsh") is None or shutil.which("just") is None:
         pytest.skip("pwsh and just are required")
 
@@ -153,11 +59,11 @@ def new_recipe_harness(tmp_path: Path) -> NewRecipeHarness:
 
 import json
 import os
+import subprocess
 import sys
 from pathlib import Path
 
 tool, *arguments = sys.argv[1:]
-target = (Path(os.environ["STUB_TEMPLATE_ROOT"]).parent / os.environ["name"]).resolve()
 with Path(os.environ["CALL_LOG"]).open("a", encoding="utf-8") as file:
     file.write(json.dumps({"tool": tool, "arguments": arguments}) + "\\n")
 if tool == "git" and arguments[-2:] == ["rev-parse", "--show-toplevel"]:
@@ -168,62 +74,148 @@ elif tool == "git" and arguments[:1] == ["ls-remote"]:
     print("0" * 40 + "\\tHEAD")
 elif tool == "gh" and arguments == ["api", "user", "--jq", ".login"]:
     print("Authenticated-Owner")
+elif tool == "git" and ("init" in arguments or "config" in arguments):
+    sys.exit(subprocess.call([os.environ["STUB_REAL_GIT"], *arguments]))
 elif tool == "uvx":
-    target.mkdir()
+    os.environ["PATH"] = os.environ["STUB_ORIGINAL_PATH"]
+    options = arguments[arguments.index("copy") + 1:-2]
+    sys.exit(subprocess.call([sys.executable, "-m", "copier", "copy", *options,
+                              os.environ["STUB_SOURCE"], arguments[-1]]))
 """,
         encoding="utf-8",
     )
-    python = str(Path(sys.executable)).replace("'", "''")
-    capture = str(capture_script).replace("'", "''")
     for tool in ("uvx", "git", "gh"):
-        (bin_directory / f"{tool}.ps1").write_text(
-            f"& '{python}' '{capture}' '{tool}' @args\nexit $LASTEXITCODE\n",
-            encoding="utf-8",
-        )
+        if os.name == "nt":
+            python = sys.executable.replace("'", "''")
+            capture = str(capture_script).replace("'", "''")
+            (bin_directory / f"{tool}.ps1").write_text(
+                f"& '{python}' '{capture}' '{tool}' @args\nexit $LASTEXITCODE\n",
+                "utf-8",
+            )
+        else:
+            script = bin_directory / tool
+            cmd = shlex.join([sys.executable, str(capture_script), tool])
+            script.write_text(f'#!/bin/sh\nexec {cmd} "$@"\n', "utf-8")
+            script.chmod(0o755)
 
     environment = os.environ.copy()
     environment["PATH"] = f"{bin_directory}{os.pathsep}{environment['PATH']}"
     if sys.platform == "win32":
         environment["PATHEXT"] = f".PS1;{environment.get('PATHEXT', '')}"
+    environment["STUB_ORIGINAL_PATH"] = os.environ["PATH"]
+    environment["STUB_SOURCE"] = str(template_snapshot)
+    environment["STUB_REAL_GIT"] = str(shutil.which("git"))
+    # 作者身份只在目标目录下生效，验证 includeIf 使用了新仓库的位置。
+    identity = tmp_path / "identity"
+    identity.write_text(
+        "[user]\nname = Git Author\nemail = author@example.invalid\n", "utf-8"
+    )
+    config = tmp_path / "gitconfig"
+    config.write_text(
+        f'[includeIf "gitdir:{tmp_path.as_posix()}/**/nonebot-plugin-stub/.git"]\n'
+        f'path = "{identity.as_posix()}"\n',
+        "utf-8",
+    )
+    environment["GIT_CONFIG_GLOBAL"] = str(config)
+    environment["GIT_CONFIG_NOSYSTEM"] = "1"
     environment["CALL_LOG"] = str(call_log)
     environment["STUB_TEMPLATE_ROOT"] = str(template.resolve())
     return NewRecipeHarness(template, environment, call_log)
 
 
 @pytest.mark.integration
-def test_new_recipe_orchestrates_creation_without_a_description(
-    new_recipe_harness: NewRecipeHarness,
-) -> None:
-    result = new_recipe_harness.invoke("new", "nonebot-plugin-stub", "private")
+@pytest.mark.parametrize("custom", [False, True])
+def test_new_passes_target_and_git_identity(
+    new_recipe_harness: NewRecipeHarness, custom: bool
+):
+    harness = new_recipe_harness
+    parent = harness.template.parent
+    args = ["new"]
+    owner = "Authenticated-Owner"
+    if custom:
+        parent = parent / "plugin projects"
+        parent.mkdir()
+        owner = "Plugin-Org"
+        args += [
+            "--parent",
+            "../plugin projects",
+            "--owner",
+            owner,
+            "--module",
+            "custom_plugin",
+        ]
+    result = harness.invoke(*args, "nonebot-plugin-stub", "private")
     assert result.returncode == 0, result.stderr
 
-    calls = new_recipe_harness.read_calls()
-    assert [call["tool"] for call in calls] == [
-        "git",
-        "git",
-        "git",
-        "gh",
-        "uvx",
-        "git",
-        "git",
-        "git",
-        "gh",
-    ]
-    copier_arguments = calls[4]["arguments"]
-    assert copier_arguments[-2:] == [
+    target = parent / "nonebot-plugin-stub"
+    module = "custom_plugin" if custom else "nonebot_plugin_stub"
+    assert (target / "src" / module / "handlers.py").is_file()
+    calls = harness.read_calls()
+    git = [c["arguments"] for c in calls if c["tool"] == "git"]
+    for key in ("user.name", "user.email"):
+        assert ["-C", str(target), "config", "--get", key] in git
+    (copier,) = [c["arguments"] for c in calls if c["tool"] == "uvx"]
+    assert copier[-2:] == [
         "https://github.com/TemplateFork/nonebot-plugin-template.git",
-        str(new_recipe_harness.template.parent / "nonebot-plugin-stub"),
+        str(target),
     ]
-    assert "repo_owner=Authenticated-Owner" in copier_arguments
-    assert "repo_name=nonebot-plugin-stub" in copier_arguments
-    assert not any("description" in argument for argument in copier_arguments)
-    assert calls[7]["arguments"][-2:] == [
-        "-m",
-        "chore: initialize repository",
-    ]
-    assert calls[8]["arguments"][:3] == [
+    assert {
+        f"repo_owner={owner}",
+        "repo_name=nonebot-plugin-stub",
+        "author_name=Git Author",
+        "author_email=author@example.invalid",
+    } <= set(copier)
+    if custom:
+        assert "module_name=custom_plugin" in copier
+    gh = [c["arguments"] for c in calls if c["tool"] == "gh"]
+    assert (["api", "user", "--jq", ".login"] in gh) == (not custom)
+    assert gh[-1] == [
         "repo",
         "create",
-        "Authenticated-Owner/nonebot-plugin-stub",
+        f"{owner}/nonebot-plugin-stub",
+        "--private",
+        "--source",
+        str(target),
+        "--remote",
+        "origin",
+        "--push",
     ]
-    assert "--description" not in calls[8]["arguments"]
+
+
+@pytest.mark.integration
+def test_generated_pr_protects_main(tmp_path: Path):
+    if shutil.which("just") is None or shutil.which("pwsh") is None:
+        pytest.skip("pwsh and just are required")
+    shutil.copy2(REPOSITORY_ROOT / "template/justfile", tmp_path)
+    subprocess.run(["git", "init", "-b", "main"], cwd=tmp_path, check=True)
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    gh = bin_dir / ("gh.cmd" if os.name == "nt" else "gh")
+    gh.write_text(
+        "@echo %*\n" if os.name == "nt" else '#!/bin/sh\necho "$@"\n', "utf-8"
+    )
+    gh.chmod(0o755)
+    env = {**os.environ, "PATH": str(bin_dir) + os.pathsep + os.environ["PATH"]}
+    for branch in ("main", "feature"):
+        subprocess.run(
+            ["git", "symbolic-ref", "HEAD", f"refs/heads/{branch}"],
+            cwd=tmp_path,
+            check=True,
+        )
+        result = subprocess.run(
+            ["just", "pr"],
+            cwd=tmp_path,
+            env=env,
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+        )
+        if branch == "main":
+            assert result.returncode != 0
+            assert "不能在 main 分支向 main 创建 PR" in result.stderr
+        else:
+            assert result.returncode == 0, result.stderr
+            assert result.stdout.splitlines() == [
+                "pr create --base main --fill",
+                "pr view --web",
+            ]

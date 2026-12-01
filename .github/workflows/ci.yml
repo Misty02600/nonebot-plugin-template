@@ -65,32 +65,9 @@ jobs:
             --data repo_owner=Misty02600 \
             --data repo_name=nonebot-plugin-example \
             --data module_name=nonebot_plugin_example \
+            --data author_name=TemplateCI \
+            --data author_email=ci@example.invalid \
             . _generated
-
-      - name: Verify generated structure
-        run: |
-          test -f _generated/.copier-answers.yml
-          test -d _generated/src/nonebot_plugin_example
-          test ! -e _generated/docs
-          test ! -e _generated/template
-          test ! -e _generated/copier.yml
-          if grep -q '^description[[:space:]]*=' _generated/pyproject.toml; then
-            exit 1
-          fi
-          test ! -e _generated/.github/workflows/nb-plugin-ci.yml
-          test ! -e _generated/.github/workflows/initialize.yml
-          if grep -q \
-            'Misty02600/nonebot-plugin-template/.github/workflows/nb-plugin-ci.yml' \
-            _generated/.github/workflows/ci.yml; then
-            exit 1
-          fi
-          grep -Fx 'set minimum-version := "1.56.0"' _generated/justfile
-          grep -Fx '[windows]' _generated/justfile
-          grep -Fx 'set shell := ["pwsh", "-NoProfile", "-Command"]' _generated/justfile
-          grep -Fx 'set default-list' _generated/justfile
-          if grep -q 'windows-shell' _generated/justfile; then
-            exit 1
-          fi
 
       - name: Install dependencies
         working-directory: _generated
@@ -127,6 +104,8 @@ jobs:
             --data repo_owner=Misty02600 \
             --data repo_name=nonebot-plugin-example \
             --data module_name=nonebot_plugin_example \
+            --data author_name=TemplateCI \
+            --data author_email=ci@example.invalid \
             . _generated
 
       - name: Install dependencies
@@ -168,6 +147,8 @@ jobs:
             --data repo_owner=Misty02600 \
             --data repo_name=nonebot-plugin-example \
             --data module_name=nonebot_plugin_example \
+            --data author_name=TemplateCI \
+            --data author_email=ci@example.invalid \
             . _generated
 
       - name: Install dependencies

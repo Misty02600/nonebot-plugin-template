@@ -1,111 +1,102 @@
-from __future__ import annotations
-
 import subprocess
-import sys
 from pathlib import Path
 
 import pytest
+import yaml
+from copier import run_copy, run_update
 
 pytestmark = pytest.mark.integration
 
 
-def run(*arguments: str, cwd: Path) -> subprocess.CompletedProcess[str]:
-    result = subprocess.run(
-        arguments,
-        cwd=cwd,
-        check=False,
-        text=True,
-        capture_output=True,
-    )
-    assert result.returncode == 0, (
-        f"command failed ({result.returncode}): {' '.join(arguments)}\n"
-        f"stdout:\n{result.stdout}\nstderr:\n{result.stderr}"
-    )
-    return result
+def snapshot(repo: Path, version: str | None = None) -> None:
+    """把临时工作树保存为可供 Copier 检出的版本。"""
+
+    def git(*args: str) -> str:
+        return subprocess.check_output(["git", *args], cwd=repo, text=True).strip()
+
+    parent = ["-p", "HEAD"] if (repo / ".git").exists() else []
+    if not parent:
+        git("init", "-b", "main")
+        git("config", "user.name", "Template Test")
+        git("config", "user.email", "template@example.invalid")
+    git("add", "-A")
+    revision = git("commit-tree", git("write-tree"), *parent, "-m", version or "plugin")
+    git("update-ref", "HEAD", revision)
+    if version:
+        git("update-ref", f"refs/tags/{version}", revision)
 
 
-def configure_git(repository: Path) -> None:
-    run("git", "init", "-b", "main", cwd=repository)
-    run("git", "config", "user.name", "Template Test", cwd=repository)
-    run("git", "config", "user.email", "template@example.invalid", cwd=repository)
-    run("git", "config", "commit.gpgsign", "false", cwd=repository)
-    run("git", "config", "tag.gpgSign", "false", cwd=repository)
-
-
-def commit_and_tag(repository: Path, version: str) -> None:
-    run("git", "add", ".", cwd=repository)
-    run("git", "commit", "-m", f"template {version}", cwd=repository)
-    run("git", "tag", "-a", version, "-m", version, cwd=repository)
-
-
-def test_generated_project_survives_a_real_copier_update(
-    template_snapshot: Path,
-    tmp_path: Path,
-) -> None:
+def test_upgrade_preserves_downstream_plugin(template_snapshot: Path, tmp_path: Path):
     source = template_snapshot
-    configure_git(source)
-    commit_and_tag(source, "v0.1.0")
+    config = source / "copier.yml"
+    current = config.read_text("utf-8")
+    legacy = yaml.safe_load(current)
+    del legacy["_exclude"]
+    config.write_text(yaml.safe_dump(legacy, allow_unicode=True), "utf-8")
+    snapshot(source, "v0.1.0")
 
-    destination = tmp_path / "generated-project"
-    run(
-        sys.executable,
-        "-m",
-        "copier",
-        "copy",
-        "--defaults",
-        "--data",
-        "repo_owner=TemplateTest",
-        "--data",
-        "repo_name=nonebot-plugin-example",
-        "--data",
-        "module_name=nonebot_plugin_example",
+    project = tmp_path / "plugin"
+    run_copy(
         f"git+{source.as_uri()}",
-        str(destination),
-        cwd=tmp_path,
+        project,
+        data={
+            "repo_owner": "Consumer",
+            "repo_name": "consumer-plugin",
+            "module_name": "custom_plugin",
+            "author_name": "Plugin Author",
+            "author_email": "author@example.invalid",
+        },
+        defaults=True,
     )
-    answers = (destination / ".copier-answers.yml").read_text(encoding="utf-8")
-    assert "_commit: v0.1.0" in answers
+    answers = project / ".copier-answers.yml"
+    initial = yaml.safe_load(answers.read_text("utf-8"))
+    assert initial["_commit"] == "v0.1.0"
 
-    configure_git(destination)
-    run("git", "add", ".", cwd=destination)
-    run("git", "commit", "-m", "generate from template v0.1.0", cwd=destination)
-    readme = destination / "README.md"
-    readme.write_text(
-        readme.read_text(encoding="utf-8") + "\nConsumer-owned note.\n",
-        encoding="utf-8",
-    )
-    run("git", "add", "README.md", cwd=destination)
-    run("git", "commit", "-m", "add consumer note", cwd=destination)
+    package = project / "src/custom_plugin"
+    new_handlers = package / "bot/handlers/__init__.py"
+    new_handlers.parent.mkdir(parents=True)
+    (package / "handlers.py").rename(new_handlers)
+    (project / "tests/test_handlers.py").unlink()
+    owned = {
+        "README.md": "# Consumer plugin\n",
+        "src/custom_plugin/__init__.py": "from .bot import handlers\n",
+        "src/custom_plugin/config.py": "setting = 1\n",
+        "tests/fake.py": "user_id = 123\n",
+    }
+    for path, content in owned.items():
+        (project / path).write_text(content, "utf-8")
+    # 两边分别修改同一受控文件的不同位置，检查三方合并。
+    managed = project / "ruff.toml"
+    managed.write_text(managed.read_text("utf-8") + "\n# consumer rule\n", "utf-8")
+    snapshot(project)
 
-    readme_template = source / "template/README.md.jinja"
-    readme_template.write_text(
-        "<!-- template v0.2.0 -->\n" + readme_template.read_text(encoding="utf-8"),
-        encoding="utf-8",
-    )
-    (source / "template/template-added.txt").write_text(
-        "added by template v0.2.0\n",
-        encoding="utf-8",
-    )
-    commit_and_tag(source, "v0.2.0")
+    config.write_text(current, "utf-8")
+    template = source / "template"
+    for path in [
+        "README.md.jinja",
+        "src/{{ module_name }}/__init__.py.jinja",
+        "src/{{ module_name }}/config.py",
+        "src/{{ module_name }}/handlers.py",
+        "tests/fake.py",
+        "tests/test_handlers.py.jinja",
+    ]:
+        (template / path).write_text("changed upstream\n", "utf-8")
+    rules = template / "ruff.toml"
+    rules.write_text("# upstream rule\n" + rules.read_text("utf-8"), "utf-8")
+    snapshot(source, "v0.2.0")
 
-    run(
-        sys.executable,
-        "-m",
-        "copier",
-        "update",
-        "--skip-answered",
-        str(destination),
-        cwd=tmp_path,
+    run_update(project, skip_answered=True, overwrite=True)
+    assert yaml.safe_load(answers.read_text("utf-8")) == {
+        **initial,
+        "_commit": "v0.2.0",
+    }
+    assert (
+        managed.read_text("utf-8") == rules.read_text("utf-8") + "\n# consumer rule\n"
     )
-
-    updated_readme = readme.read_text(encoding="utf-8")
-    assert "<!-- template v0.2.0 -->" in updated_readme
-    assert "Consumer-owned note." in updated_readme
-    assert "<<<<<<<" not in updated_readme
-    assert (destination / "template-added.txt").read_text(encoding="utf-8") == (
-        "added by template v0.2.0\n"
-    )
-    answers = (destination / ".copier-answers.yml").read_text(encoding="utf-8")
-    assert "_commit: v0.2.0" in answers
-    run("git", "diff", "--check", cwd=destination)
-    assert not list(destination.rglob("*.rej"))
+    for path, content in owned.items():
+        assert (project / path).read_text("utf-8") == content
+    assert new_handlers.is_file()
+    assert not (package / "handlers.py").exists()
+    assert not (project / "tests/test_handlers.py").exists()
+    assert not list(project.rglob("*.rej"))
+    subprocess.run(["git", "diff", "--check"], cwd=project, check=True)

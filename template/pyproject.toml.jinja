@@ -14,7 +14,6 @@ dependencies = [
   # "nonebot-plugin-uninfo>=0.10.0,<1.0.0",     # 多平台用户信息获取
   # "nonebot-adapter-onebot>=2.4.6,<3.0.0",
   "nonebot2>=2.4.2,<3.0.0",
-
 ]
 
 [project.urls]
@@ -60,3 +59,17 @@ build-backend = "uv_build"
 
 [tool.uv.build-backend]
 module-name = {{ module_name | tojson }}
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = ["--import-mode=importlib", "--strict-markers", "--tb=short", "-ra"]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "session"
+asyncio_default_test_loop_scope = "session"
+
+[tool.commitizen]
+name = "cz_conventional_commits"
+version_provider = "pep621"
+tag_format = "v$version"
+annotated_tag = true
+major_version_zero = true # 允许 0.x.x 版本号

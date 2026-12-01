@@ -1,5 +1,5 @@
 version = 1
-revision = 3
+revision = 5
 requires-python = ">=3.11"
 
 [[package]]
@@ -203,7 +203,7 @@ wheels = [
 
 [[package]]
 name = "nonebot-plugin-template"
-version = "0.1.0"
+version = "0.2.0"
 source = { virtual = "." }
 
 [package.dev-dependencies]
@@ -211,6 +211,7 @@ dev = [
     { name = "basedpyright" },
     { name = "copier" },
     { name = "pytest" },
+    { name = "pyyaml" },
     { name = "ruff" },
 ]
 
@@ -221,6 +222,7 @@ dev = [
     { name = "basedpyright", specifier = ">=1.39.0,<2.0.0" },
     { name = "copier", specifier = ">=9.17.0,<10.0.0" },
     { name = "pytest", specifier = ">=9.0.0,<10.0.0" },
+    { name = "pyyaml", specifier = ">=6,<7" },
     { name = "ruff", specifier = ">=0.15.0,<1.0.0" },
 ]
 

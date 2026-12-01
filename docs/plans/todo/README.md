@@ -1,6 +1,6 @@
 # 未完成计划概览
 
-最后更新：2026-08-16
+最后更新：2026-11-30
 
 ## 优先级说明
 
@@ -15,5 +15,5 @@
 
 | 顺序 | 优先级 | 计划 | 状态 | 概览 | 排序依据 |
 |---:|---|---|---|---|---|
-| 1 | 高 | [PLAN-0001：推出 Copier 模板升级](0001-roll-out-copier-template-updates.md) | 讨论中 | 建立全新公开基线，并完成创建、发布、试点更新和既有插件迁移验证。 | 当前交付目标（Codex 初定） |
+| 1 | 高 | [PLAN-0001：推出 Copier 模板升级](0001-roll-out-copier-template-updates.md) | 讨论中 | 核对已发布版本的 CI，在试点仓库验证 Renovate 更新，再逐仓迁移。 | 当前交付目标（Codex 初定） |
 | 2 | 低 | [PLAN-0005：取消被新提交取代的生成 CI](0005-cancel-superseded-generated-ci-runs.md) | 进行中 | 本地实现和契约测试已完成，等待真实 GitHub Actions 验证取消边界。 | 资源效率优化，不改变正确性（Codex 初定） |

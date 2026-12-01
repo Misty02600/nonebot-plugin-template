@@ -30,11 +30,11 @@
 
 ### 新建插件
 
-1. 维护者在 Windows、Linux 或 macOS 上通过 `pwsh` 运行 `just new <仓库名> [可见性]`。
-2. `just` 从模板仓库根目录的 fetch `origin` 推导并验证公开 HTTPS 来源。
+1. 维护者在 Windows、Linux 或 macOS 上通过 `pwsh` 运行 `just new [--parent 目录] [--module 包名] [--owner 所有者] <仓库名> [可见性]`。
+2. `just` 从模板仓库根目录的 fetch `origin` 推导并验证公开 HTTPS 来源。入口在新目标目录初始化 `main`，再读取该目录生效的 Git 作者名和邮箱。
 3. Copier 按默认规则选择远端模板版本，渲染 `template/` 并写入 `.copier-answers.yml`。
-4. `just` 初始化 `main` 分支并创建初始提交。
-5. `gh repo create --source . --push` 使用当前 GitHub CLI 登录账号创建远端仓库并推送。
+4. `just` 暂存生成文件并创建初始提交。
+5. `gh repo create --source . --push` 在指定所有者名下创建远端仓库并推送，默认使用当前 GitHub CLI 登录账号。
 6. 插件仓库自己的 GitHub CI 运行 Ruff、BasedPyright 和 pytest。
 
 ### 发布模板
@@ -48,7 +48,7 @@
 
 1. 维护者从 `main` 的发布提交推送与项目版本一致的 annotated `vX.Y.Z` tag。
 2. 插件 release workflow 的只读 `validate` job 验证版本、tag 类型和 `main` 祖先关系，重跑质量检查，
-   构建并严格检查 wheel 与 sdist。
+   构建 wheel 与 sdist 并确认两个产物存在。
 3. workflow 上传包含发行包与 release notes 的 reviewed artifact。
 4. 只具有 OIDC 权限的 `publish-pypi` job 通过 Trusted Publishing 发布该 artifact。
 5. PyPI 成功后，只具有 GitHub 内容写权限的 `github-release` job 使用同一 artifact 创建 Release。
@@ -64,7 +64,7 @@
 ### 手工接管升级
 
 1. 维护者在生成插件的干净工作树运行 `just update-template`；Copier 根据 answers 中的来源和版本执行默认更新。
-2. 命令自动调用 `just finish-template-update`，检查工作树和暂存区 whitespace、残留 `.rej`、本地 lock、hooks、Ruff、BasedPyright 和 pytest。
+2. 命令自动调用 `just finish-template-update`，检查工作树和暂存区 whitespace、残留 `.rej`，再同步依赖并运行 Ruff、BasedPyright 和 pytest。
 3. 若 Copier 因冲突中断，维护者解决冲突后直接运行 `just finish-template-update`，不重复应用模板更新。
 
 ## 数据或状态变化
@@ -93,7 +93,7 @@
 - 手工更新时工作树不干净：`update-template` 在 Copier 启动前停止，避免业务修改进入三方合并。
 - Copier 留下 `.rej`：`finish-template-update` 停止；维护者解决后可以重跑收尾阶段。
 - 插件 tag 不是 annotated tag、不属于 `main` 历史或与项目版本不一致：release 在只读验证阶段停止。
-- 插件发行包数量、元数据或归档检查失败：不上传 PyPI，也不创建 GitHub Release。
+- 插件构建失败，或未各生成一个 wheel 和 sdist 时，验证任务失败，发布流程停止。
 - PyPI 发布失败：GitHub Release 不创建；修复 Trusted Publisher 配置后重跑。
 - GitHub Release 创建失败：PyPI 文件保持不变；维护者可以针对同一 tag 重跑 workflow。
 

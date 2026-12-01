@@ -4,7 +4,7 @@
 
 ## 快速开始
 
-需要安装 Just 1.56+、uv、Git、已登录的 GitHub CLI，以及可通过 `pwsh` 调用的 PowerShell 7。
+需要安装 Just 1.56+、uv、Git、已登录的 GitHub CLI，以及可通过 `pwsh` 调用的 PowerShell 7.4+。
 
 ```console
 git clone https://github.com/Misty02600/nonebot-plugin-template.git
@@ -18,7 +18,13 @@ just new nonebot-plugin-example
 just new nonebot-plugin-example private
 ```
 
-如果只需要生成本地文件，可以直接使用 Copier：
+可以通过命名选项指定已有的父目录、导入包名和目标 GitHub 账号或组织。相对父目录从模板仓库根目录解析。默认导入包名由仓库名派生，作者名和邮箱取自目标路径生效的 Git 配置（`user.name` 和 `user.email`）。
+
+```console
+just new --parent ../plugins --module example_bot --owner ExampleOrg nonebot-plugin-example private
+```
+
+如果只需要生成本地文件，可以直接使用 Copier。交互模式会询问仓库所有者和作者信息；使用 `--defaults` 时，通过 `--data` 提供 `repo_owner`、`author_name` 和 `author_email`。
 
 ```console
 uvx --from "copier>=9.17,<10" copier copy https://github.com/Misty02600/nonebot-plugin-template.git nonebot-plugin-example
@@ -61,6 +67,8 @@ Hosted Renovate 可以根据 `.copier-answers.yml` 创建模板更新 PR。需�
 ```console
 just update-template
 ```
+
+README、插件的三个初始源码文件以及 `tests/fake.py`、`tests/test_handlers.py` 只在创建时生成。插件可以改写、移动或删除这些文件，后续升级继续维护工具配置、工作流和测试环境。
 
 遇到 Copier 冲突时，解决冲突并删除 `.rej` 文件，然后运行 `just finish-template-update` 完成检查。
 

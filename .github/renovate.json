@@ -3,7 +3,16 @@
   "extends": ["config:recommended"],
   "automergeStrategy": "rebase",
   "platformAutomerge": false,
+  "pre-commit": {
+    "enabled": true
+  },
   "packageRules": [
+    {
+      "description": "Automerge pre-commit hook minor and patch updates after required checks pass",
+      "matchManagers": ["pre-commit"],
+      "matchUpdateTypes": ["minor", "patch"],
+      "automerge": true
+    },
     {
       "description": "Keep uv patch updates separate from compatibility migrations",
       "matchPackageNames": ["astral-sh/uv"],

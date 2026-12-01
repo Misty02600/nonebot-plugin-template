@@ -1,12 +1,12 @@
 set minimum-version := "1.56.0"
 
 [windows]
-set shell := ["pwsh", "-NoProfile", "-Command"]
+set shell := ["pwsh", "-NoProfile", "-CommandWithArgs"]
 
 set default-list
-set export
 set lazy
 
+export template_repository := justfile_directory()
 uv := require("uv")
 
 # 在 main 上创建模板版本提交和 annotated tag，并整体原子推送到 origin
@@ -16,8 +16,13 @@ bump:
     git push --atomic --follow-tags origin HEAD
 
 # 从模板仓库默认版本创建并发布插件仓库
+[arg("name", pattern='[A-Za-z0-9](?:[A-Za-z0-9._-]{0,98}[A-Za-z0-9])?')]
+[arg("visibility", pattern='public|private')]
+[arg("parent", long="parent", help="项目父目录；相对路径以模板仓库根目录为基准")]
+[arg("module", long="module", help="Python 导入包名；省略时由 Copier 从仓库名派生")]
+[arg("owner", long="owner", help="GitHub 仓库所有者；省略时使用 gh 当前登录账号")]
 [script("pwsh", "-NoProfile", "-File")]
-new name visibility="public":
+new $name $visibility="public" $parent=(justfile_directory() / "..") $module="" $owner="":
     $ErrorActionPreference = "Stop"
 
     function ConvertTo-PublicGitHubTemplateSource([string] $RemoteUrl) {
@@ -57,7 +62,12 @@ new name visibility="public":
         }
     }
 
-    $templateRoot = [System.IO.Path]::GetFullPath("{{ justfile_directory() }}")
+    $parentPath = Get-Item -LiteralPath $env:parent
+    if (-not $parentPath.PSIsContainer) { throw "父路径不是目录：$env:parent" }
+    $target = Join-Path $parentPath.FullName $env:name
+    if (Test-Path -LiteralPath $target) { throw "目标目录已存在：$target" }
+
+    $templateRoot = [System.IO.Path]::GetFullPath($env:template_repository)
     $repositoryRoot = [string](& git -C $templateRoot rev-parse --show-toplevel 2>$null)
     if ($LASTEXITCODE -ne 0 -or [string]::IsNullOrWhiteSpace($repositoryRoot)) {
         throw "无法确定模板来源：justfile 所在目录不是 Git 仓库。请在模板仓库中运行 just new。"
@@ -78,21 +88,29 @@ new name visibility="public":
         throw "无法访问模板远端：$templateSource。请确认仓库已推送且可以通过公开 HTTPS 读取。"
     }
 
-    $repoOwner = [string](& gh api user --jq ".login" 2>$null)
-    if ($LASTEXITCODE -ne 0 -or [string]::IsNullOrWhiteSpace($repoOwner)) {
-        throw "无法读取当前 GitHub CLI 登录账号。请先运行 gh auth login。"
+    $repoOwner = $env:owner
+    if ([string]::IsNullOrWhiteSpace($repoOwner)) {
+        $repoOwner = [string](& gh api user --jq ".login")
+        if ($LASTEXITCODE -ne 0 -or [string]::IsNullOrWhiteSpace($repoOwner)) {
+            throw "无法读取 GitHub CLI 登录账号。请运行 gh auth login 或通过 --owner 指定所有者。"
+        }
     }
     $repoOwner = $repoOwner.Trim()
 
-    $target = Join-Path (Split-Path -Parent $templateRoot) $env:name
-    if (Test-Path -LiteralPath $target) {
-        throw "目标目录已存在：$target"
-    }
-
-    & uvx --from "copier>=9.17,<10" copier copy --defaults --data ("repo_owner=" + $repoOwner) --data ("repo_name=" + $env:name) $templateSource $target
-    if ($LASTEXITCODE -ne 0) { throw "Copier 生成失败：$templateSource" }
+    # Git 只有在仓库存在时才匹配 gitdir 条件，先独占创建目标目录。
+    New-Item -ItemType Directory -Path $target | Out-Null
     & git -C $target init -b main
     if ($LASTEXITCODE -ne 0) { throw "无法初始化生成仓库：$target" }
+    $authorName = [string](& git -C $target config --get user.name)
+    if ($LASTEXITCODE -ne 0 -or [string]::IsNullOrWhiteSpace($authorName)) { throw "目标路径未配置 Git user.name：$target" }
+    $authorEmail = [string](& git -C $target config --get user.email)
+    if ($LASTEXITCODE -ne 0 -or [string]::IsNullOrWhiteSpace($authorEmail)) { throw "目标路径未配置 Git user.email：$target" }
+
+    $answers = @("--data", "repo_owner=$repoOwner", "--data", "repo_name=$env:name",
+        "--data", "author_name=$($authorName.Trim())", "--data", "author_email=$($authorEmail.Trim())")
+    if (-not [string]::IsNullOrWhiteSpace($env:module)) { $answers += "--data", "module_name=$($env:module.Trim())" }
+    & uvx --from "copier>=9.17,<10" copier copy --defaults @answers $templateSource $target
+    if ($LASTEXITCODE -ne 0) { throw "Copier 生成失败，本地目录保留在：$target" }
     & git -C $target add .
     if ($LASTEXITCODE -ne 0) { throw "无法暂存生成文件：$target" }
     & git -C $target commit -m "chore: initialize repository"

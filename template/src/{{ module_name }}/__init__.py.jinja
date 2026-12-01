@@ -14,11 +14,24 @@ __plugin_meta__ = PluginMetadata(
     description="描述",
     usage="模板测试 [文本]",
     type="application",  # application: 功能性插件 | library: 库插件
-    homepage={{ ("https://github.com/" ~ repo_owner ~ "/" ~ repo_name) | tojson }},
+{%- set homepage = "https://github.com/" ~ repo_owner ~ "/" ~ repo_name %}
+{%- if homepage | length <= 72 %}
+    homepage={{ homepage | tojson }},
+{%- else %}
+    homepage=(
+{%- for part in homepage | batch(78) %}
+        {{ part | join | tojson }}
+{%- endfor %}
+    ),
+{%- endif %}
     config=Config,
     # supported_adapters=inherit_supported_adapters("nonebot_plugin_alconna"),
     supported_adapters={"~onebot.v11"},
+{%- if '"' in author_name %}
+    extra={"author": '{{ (author_name | tojson)[1:-1] | replace('\\"', '"') }}'},
+{%- else %}
     extra={"author": {{ author_name | tojson }}},
+{%- endif %}
 )
 
 from . import handlers

@@ -11,7 +11,7 @@
 
 </div>
 
-本项目的 Just recipes 需要 Just 1.56 或更高版本；Windows 下还需要 PowerShell 7，并通过 `pwsh` 命令调用。直接运行对应的 `uv`、`gh` 等命令不受 PowerShell 要求影响。
+本项目的 Just recipes 需要 Just 1.56 或更高版本；Windows 下还需要 PowerShell 7.4+，并通过 `pwsh` 命令调用。直接运行对应的 `uv`、`gh` 等命令不受 PowerShell 要求影响。
 
 ## 🛠️ 开发与模板更新
 
@@ -20,7 +20,9 @@
 - `just test`、`just check`：运行 pytest 和 BasedPyright。
 - `just update-hooks`：更新 prek hook revisions，并保留七天 cooldown。
 - `just update-template`：只在干净工作树中运行 Copier 更新，并自动进入完整收尾验证。
-- `just finish-template-update`：解决 Copier 冲突或接管 Renovate PR 后，检查 `.rej`、刷新本地 lock，并重跑 hooks 与全部质量检查。
+- `just finish-template-update`：解决 Copier 冲突或接管 Renovate PR 后，检查暂存区与工作树的差异和残留 `.rej` 文件，同步依赖，再运行 Ruff、BasedPyright 和 pytest。
+
+README、初始插件源码、`tests/fake.py` 和 `tests/test_handlers.py` 交给插件维护者修改，更新时会跳过这些路径。
 
 Hosted Renovate 仍是常规模板升级入口。手工命令用于本地复现、冲突处理和恢复，不要编辑 `.copier-answers.yml` 或手工指定模板版本。
 

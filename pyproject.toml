@@ -1,6 +1,6 @@
 [project]
 name = "nonebot-plugin-template"
-version = "0.1.0"
+version = "0.2.0"
 description = "Copier template controller for NoneBot plugins"
 license = "MIT"
 license-files = ["LICENSE"]
@@ -12,6 +12,7 @@ dev = [
   "basedpyright>=1.39.0,<2.0.0",
   "copier>=9.17.0,<10.0.0",
   "pytest>=9.0.0,<10.0.0",
+  "pyyaml>=6,<7",
   "ruff>=0.15.0,<1.0.0",
 ]
 

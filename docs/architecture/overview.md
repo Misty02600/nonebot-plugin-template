@@ -27,7 +27,7 @@
 | `template/` | 保存插件仓库的完整可更新脚手架 | Jinja、NoneBot、uv |
 | `justfile` | 创建和发布模板，并运行控制项目的测试、lint、格式与类型检查 | Just 1.56+、PowerShell 7、uv、Copier、Commitizen、git、GitHub CLI |
 | `template/.github/workflows/ci.yml` | 生成插件自有的 Ruff、BasedPyright 和 pytest CI | GitHub Actions、uv |
-| `template/.github/workflows/release.yml` | 验证精确 tag 与发行包，并分阶段发布 PyPI 和 GitHub Release | GitHub Actions、uv、Python 标准库、git-cliff |
+| `template/.github/workflows/release.yml` | 验证精确 tag 与发行包，并分阶段发布 PyPI 和 GitHub Release | GitHub Actions、uv、git-cliff |
 | `.github/workflows/ci.yml` | 验证控制项目，并真实渲染和检查生成插件 | Copier、GitHub Actions、uv |
 | `.github/renovate.json` | 维护控制依赖和模板源码中的依赖版本 | Hosted Renovate |
 | `docs/` | 保存架构、决策和迁移计划；不进入生成结果 | repo-docs |
@@ -47,13 +47,13 @@ Renovate 例行维护 Action 版本，插件维护者也可以按项目需要独
 `@main`，因此 Fork 的工作流修改不会被原仓库覆盖。生成插件的每个 pull request 都运行完整 CI，不使用
 路径过滤跳过维护配置或模板升级 PR。
 
-根仓库和生成插件都要求 Just 1.56+；Windows 上的普通 recipes 通过条件化 `set shell` 使用 PowerShell 7 的 `pwsh`，Unix 上保留平台默认 shell。根 `justfile` 的 `just new` 在 Windows、Linux 和 macOS 上都显式通过 `pwsh` 执行，当前脚本不固定 7.x 小版本。它从所在 Git 仓库的 fetch `origin` 自动推导 Copier 来源，并把受支持的公开 GitHub URL 规范成 HTTPS。它验证 Git、仓库根目录、`origin` 和远端可访问性，但不自行枚举或筛选 tag；模板版本由 Copier 的默认规则选择。来源解析失败时不回退。生成插件的 `repo_owner` 来自当前 GitHub CLI 登录账号，与模板来源分别维护；直接调用 Copier 时由调用者回答该问题。正式创建入口不提供组织或其他账号 owner 参数。
+根仓库和生成插件都要求 Just 1.56+；Windows 上的普通 recipes 通过条件化 `set shell` 使用 PowerShell 7 的 `pwsh`，Unix 上保留平台默认 shell。根 `justfile` 的 `just new` 在 Windows、Linux 和 macOS 上都显式通过 `pwsh` 执行，Windows shell 使用 PowerShell 7.4 起提供的 `-CommandWithArgs`。它从所在 Git 仓库的 fetch `origin` 自动推导 Copier 来源，并把受支持的公开 GitHub URL 规范成 HTTPS。它验证 Git、仓库根目录、`origin` 和远端可访问性，但不自行枚举或筛选 tag；模板版本由 Copier 的默认规则选择。来源解析失败时不回退。默认使用当前 GitHub CLI 登录账号创建插件，`--owner` 可指定有建仓权限的账号或组织。`--parent` 和 `--module` 分别指定已有的父目录和导入包名。入口按目标路径读取 Git 作者名和邮箱；直接调用 Copier 时由调用者提供作者信息。
 
-创建入口只保护模板来源、目标已存在等会改变更新身份或覆盖已有目录的边界。入口不重复实现平台与 Python 命名规则；Copier 统一验证 GitHub owner、1 到 100 字符的仓库名、Python 模块名、作者名和邮箱，并排除关键字及 Python 3.11–3.14 标准库顶层模块。可见性等平台参数由 `gh` 验证，失败时允许保留本地目录或仓库供调用者检查、修正或清理。创建入口和 Copier 问答都不收集项目简介，生成项目的包元数据与 GitHub 仓库描述由插件维护者后续补充。Jinja 中进入 TOML 或 Python 字面量的问答值按数据序列化，不作为源码片段拼接。
+创建入口只保护模板来源、目标已存在等会改变更新身份或覆盖已有目录的边界。入口不重复实现平台与 Python 命名规则；Copier 统一验证 GitHub owner、1 到 100 字符的仓库名、Python 模块名、作者名和邮箱，并排除关键字及 Python 3.11–3.14 标准库顶层模块。Just 将可见性限制为 `public` 或 `private`，失败时允许保留本地目录或仓库供调用者检查、修正或清理。创建入口和 Copier 问答都不收集项目简介，生成项目的包元数据与 GitHub 仓库描述由插件维护者后续补充。Jinja 中进入 TOML 或 Python 字面量的问答值按数据序列化，不作为源码片段拼接。
 
 根 `.cz.toml` 使用 Commitizen 自身的 version provider 保存当前模板版本。维护者在 `main` 上运行 `just bump`，随后通过 `uvx` 临时运行 Commitizen，创建版本提交和 PEP 440 兼容的 annotated tag，再使用 `git push --atomic --follow-tags origin HEAD` 整体推送当前提交与可达 annotated tags。根仓库不发布 Python 包；远端 tag 就是 Copier 可发现的模板版本。插件仓库中的 `.copier-answers.yml` 记录来源、版本和生成参数；该文件由 Copier 管理，不应手工编辑。
 
-Hosted Renovate 是插件采用模板升级的主要入口。生成项目同时提供 `update-template` 和可独立重跑的 `finish-template-update`，用于本地复现、解决 `.rej` 冲突或接管 Renovate PR；收尾阶段统一检查 diff、lock、hooks 和全部质量命令。
+Hosted Renovate 是插件采用模板升级的主要入口。生成项目同时提供 `update-template` 和可独立重跑的 `finish-template-update`，用于本地复现、解决 `.rej` 冲突或接管 Renovate PR；收尾阶段检查暂存区与工作树的 diff、残留 `.rej`，同步依赖后运行 Ruff、BasedPyright 和 pytest。
 
 根 CI 检查控制项目，并真实渲染默认插件后运行 Ruff、BasedPyright 和 Python 版本矩阵；契约测试保护所有 pull request 都触发生成 CI，以及 release workflow 的最小权限和 artifact 顺序。BasedPyright 仍只检查 `src`，其生成 CI job 和根 CI 的渲染项目 job 会同时安装 `type` group 与全部 extras，使源码中的可选依赖导入在完整环境中解析。生成插件的 release 验证、本地 `just sync` 与 `just finish-template-update` 则安装全部 groups 和全部 extras；这一默认策略只覆盖可共同安装的 extras，定义互斥 extras 的叶子项目必须显式选择自己的兼容组合。
 
@@ -62,7 +62,7 @@ Hosted Renovate 是插件采用模板升级的主要入口。生成项目同时�
 GitHub 官方 Actions 使用可读 major tag，setup-uv Action 使用精确 semver tag，workflow 的 `version` 输入也固定精确 uv CLI 版本；根 Renovate 维护控制依赖和模板 seed 中的 Action 引用，生成后的 active workflow 由插件仓库自己的 Renovate 独立维护。两条更新链维护不同仓库中的 seed 与 active 副本，Copier 更新时按三方合并处理重叠变化。根仓库和生成插件中获准自动合并的 Renovate PR 统一使用 rebase，不产生额外 merge commit；uv patch 更新可以在门禁通过后自动合并，minor/major 更新仍需人工审查。
 
 插件 release workflow 在无发布权限的 `validate` job 中确认版本、annotated tag 与 `main` 祖先关系，
-重跑 Ruff、BasedPyright 和 pytest，构建一个 wheel 与一个 sdist，并检查归档数量、完整性和安全路径。通过后，reviewed artifact
+重跑 Ruff、BasedPyright 和 pytest，构建一个 wheel 与一个 sdist，并核对产物数量和文件是否存在。通过后，reviewed artifact
 依次交给仅有 PyPI OIDC 权限的发布 job 和仅有 GitHub 内容写权限的 Release job；高权限阶段不重新
 checkout 或构建。
 
@@ -70,6 +70,8 @@ checkout 或构建。
 PyPI 配置匹配的 Trusted Publisher，发布 job 会明确失败，依赖它的 GitHub Release job 不会运行；
 维护者完成配置后重跑失败的 workflow 即可，不需要重新创建版本提交或 tag。这个可恢复的首次配置失败
 是有意接受的维护边界。
+
+生成插件在 `pyproject.toml` 中保存 pytest 与 Commitizen 配置，Commitizen 通过 `pep621` 读取和更新 `project.version`。
 
 插件维护者在已通过 CI 的 `main` 上运行单步 `just bump`。Commitizen 创建版本提交和 annotated
 tag，recipe 使用 `git push --atomic --follow-tags origin HEAD` 将当前提交及其可达的 annotated tags
@@ -81,8 +83,8 @@ tag，recipe 使用 `git push --atomic --follow-tags origin HEAD` 将当前提�
 - 待发布模板版本：根 `.cz.toml`。
 - 已发布模板版本：中央仓库不可移动的 Git tag。
 - 插件采用的版本和参数：插件仓库 `.copier-answers.yml`。
-- 插件自己的业务改动：保留在各插件仓库中，由 Copier 的三方差异合并处理。
-- 未解决的模板冲突：只存在于 Renovate PR，合并前由维护者处理。
+- README、初始插件源码（`__init__.py`、`config.py`、`handlers.py`）和示例测试（`fake.py`、`test_handlers.py`）仅在创建时生成。升级跳过这些路径，其他受控文件使用 Copier 三方合并。旧版插件从分目录测试布局升级时，需要自行迁移仍然使用的示例测试；Copier 会跳过新版的两个示例测试路径。
+- 升级冲突可能出现在 Renovate PR 或本地更新中，由插件维护者解决并复核。
 
 ## 外部系统或 Reference Models
 
